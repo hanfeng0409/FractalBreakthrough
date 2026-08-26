@@ -1,0 +1,45 @@
+{
+  "model": {
+    "vocab_size": 50432,
+    "context_length": 2048,
+    "d_model": 768,
+    "layers": 12,
+    "n_ops": 16,
+    "levels": 4,
+    "scan_chunk_size": 32,
+    "operator_group_size": 4,
+    "scan_mode": "block_diagonal_d_model",
+    "scan_heads": 8
+  },
+  "data": {
+    "repository": "EleutherAI/pile-deduped-pythia-preshuffled",
+    "revision": "4647773ea142ab1ff5694602fa104bbf49088408",
+    "train_index_path": "data/train_range_00000_32MiB/train.idx",
+    "train_shard_paths": ["data/train_range_00000_32MiB/train-00000.bin"],
+    "validation_index_path": "data/validation/validation.idx",
+    "validation_shard_paths": ["data/validation/validation-00000.bin"]
+  },
+  "tokenizer": {
+    "repository": "EleutherAI/gpt-neox-20b",
+    "revision": "c292233c833e336628618a88a648727eb3dff0a7"
+  },
+  "optimization": {
+    "batch_size": 1,
+    "max_input_tokens": 2048,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.1,
+    "max_grad_norm": 1.0,
+    "validation_batches": 1,
+    "validation_interval_steps": 1,
+    "use_cosine_scheduler": true,
+    "cosine_min_learning_rate": 0.00003,
+    "use_bf16": true,
+    "compile_model": false,
+    "device": "cuda",
+    "seed": 17
+  },
+  "checkpoints": {
+    "thresholds": [2048],
+    "save_full_resume": false
+  }
+}
