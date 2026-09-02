@@ -19,6 +19,25 @@ from fractal_v2.fractal_lm.validation import ValidationResult
 from fractal_v2.training_config import TrainingConfig
 
 
+def build_optimizer(model: torch.nn.Module, config: TrainingConfig) -> AdamW:
+    """AdamW with Megatron-style weight-decay grouping and configurable betas.
+
+    Matrices (ndim >= 2, including tied embeddings) decay; vectors (norm
+    gains and biases) do not.
+    """
+    optimization = config.optimization
+    decay_parameters = [p for p in model.parameters() if p.ndim >= 2]
+    other_parameters = [p for p in model.parameters() if p.ndim < 2]
+    return AdamW(
+        [
+            {"params": decay_parameters, "weight_decay": optimization.weight_decay},
+            {"params": other_parameters, "weight_decay": 0.0},
+        ],
+        lr=optimization.learning_rate,
+        betas=(optimization.adam_beta1, optimization.adam_beta2),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class TrainingRuntimeError(RuntimeError):
     detail: str
@@ -70,6 +89,27 @@ class OptimizerUpdateLearningRateSchedule:
             "warmup_updates": self.warmup_updates,
             "current_update": self.current_update,
         }
+
+    def load_state_dict(self, state: LearningRateScheduleState) -> None:
+        expected = {
+            "base_learning_rate": self.base_learning_rate,
+            "minimum_learning_rate": self.minimum_learning_rate,
+            "total_updates": self.total_updates,
+            "warmup_updates": self.warmup_updates,
+        }
+        for key, expected_value in expected.items():
+            if state[key] != expected_value:
+                raise TrainingRuntimeError(
+                    f"scheduler checkpoint {key}={state[key]!r} does not match "
+                    f"requested config value {expected_value!r}"
+                )
+        current_update = state["current_update"]
+        if not 0 <= current_update <= self.total_updates:
+            raise TrainingRuntimeError(
+                f"scheduler checkpoint current_update={current_update} must be "
+                f"within 0..{self.total_updates}"
+            )
+        self.current_update = current_update
 
     def _learning_rate_for(self, update: int) -> float:
         if self.warmup_updates and update <= self.warmup_updates:

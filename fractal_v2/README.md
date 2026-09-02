@@ -46,21 +46,3 @@ PYTHONPATH=. uv run --offline --with torch \
 
 Longer than 10M input tokens requires `--allow-long-training` explicitly.
 The training loop itself never downloads tokenizer or dataset files.
-
-## Local DDP Smoke
-
-The bounded CPU/Gloo smoke performs four optimizer updates across two ranks and
-writes the shared artifacts only from rank zero:
-
-```bash
-PYTHONPATH=. uv run --offline --with torch \
-  python fractal_v2/tools/make_synthetic_indexed_dataset.py \
-  --output-dir /tmp/fractal-v2-ddp-data \
-  --train-token-count 129 --validation-token-count 17
-
-PYTHONPATH=. uv run --offline --with torch \
-  torchrun --nnodes=1 --node-rank=0 --master-addr=127.0.0.1 --master-port=29519 \
-  --nproc-per-node=2 -m fractal_v2.train_causal_lm \
-  --config fractal_v2/configs/smoke_synthetic_ddp_4steps.json \
-  --data-dir /tmp/fractal-v2-ddp-data --run-dir /tmp/fractal-v2-ddp-run
-```

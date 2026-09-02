@@ -8,7 +8,12 @@ from pathlib import Path
 
 import torch
 from torch.nn import functional
-from torch.optim import AdamW
+from fractal_v2.training_helpers import build_optimizer
+from fractal_v2.training_full_resume import (
+    FullResumeCheckpoint,
+    apply_full_resume_checkpoint,
+    load_full_resume_checkpoint,
+)
 
 from fractal_v2.fractal_lm.checkpointing import (
     CheckpointConfiguration,
@@ -17,7 +22,7 @@ from fractal_v2.fractal_lm.checkpointing import (
     TrainingCheckpointState,
     save_after_optimizer_step,
 )
-from fractal_v2.fractal_lm.model_k16_l4 import IFSParamOrbitNet
+from fractal_v2.transformer_pp import build_model
 from fractal_v2.fractal_lm.sequential_pile_loader import SequentialPileLoader
 from fractal_v2.fractal_lm.validation import (
     ValidationResult,
@@ -72,6 +77,7 @@ class TrainingRequest:
     data_root: Path | None
     allow_long_training: bool
     warm_start_model_path: Path | None = None
+    resume_checkpoint_path: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +101,10 @@ class TokenValidationSchedule:
 
 def run_training(request: TrainingRequest) -> TrainingSummary:
     """Train through the original local path or a torchrun DDP process group."""
+    if request.warm_start_model_path is not None and request.resume_checkpoint_path is not None:
+        raise TrainingRuntimeError(
+            "--warm-start-model and --resume-checkpoint are mutually exclusive"
+        )
     context = DistributedTrainingContext.from_environment(
         request.config.optimization.device
     )
@@ -132,6 +142,7 @@ def _run_single_training(request: TrainingRequest) -> TrainingSummary:
     )
     preflight = preflight_data_capacity(paths, request.config)
     warm_start = _load_warm_start(request.warm_start_model_path)
+    resume_checkpoint = _load_full_resume(request)
     device = device_from_name(request.config.optimization.device)
     run_directory.mkdir(parents=True)
     torch.manual_seed(request.config.optimization.seed)
@@ -139,13 +150,19 @@ def _run_single_training(request: TrainingRequest) -> TrainingSummary:
         preflight.train_reader,
         batch_size=request.config.optimization.batch_size,
         context_length=request.config.model.context_length,
+        state=(resume_checkpoint.loader_state if resume_checkpoint is not None else None),
     )
     validation_batches = validation_callback(
         preflight.validation_reader, request.config, device
     )
-    model = IFSParamOrbitNet(request.config.model).to(device)
-    if request.config.optimization.use_bf16 and device.type == "cuda":
-        model = model.to(dtype=torch.bfloat16)
+    parameter_dtype = (
+        torch.bfloat16
+        if request.config.optimization.parameter_dtype == "bfloat16"
+        else torch.float32
+    )
+    model = build_model(request.config.model).to(
+        device=device, dtype=parameter_dtype
+    )
     if warm_start is not None:
         apply_model_only_warm_start(model, warm_start)
         print(
@@ -156,12 +173,19 @@ def _run_single_training(request: TrainingRequest) -> TrainingSummary:
     training_model = _training_model_for_optimization(
         model, request.config.optimization
     )
-    optimizer = AdamW(
-        model.parameters(),
-        lr=request.config.optimization.learning_rate,
-        weight_decay=request.config.optimization.weight_decay,
-    )
+    optimizer = build_optimizer(model, request.config)
     scheduler = build_scheduler(request.config, optimizer, tokens_per_batch)
+    if resume_checkpoint is not None:
+        apply_full_resume_checkpoint(
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            checkpoint=resume_checkpoint,
+        )
+        print(
+            f"event=resume_checkpoint source_checkpoint={resume_checkpoint.path}",
+            flush=True,
+        )
     checkpoint_configuration = CheckpointConfiguration(
         directory=run_directory / "checkpoints",
         schedule=TokenThresholdSchedule(request.config.checkpoints.thresholds),
@@ -170,10 +194,15 @@ def _run_single_training(request: TrainingRequest) -> TrainingSummary:
     validation_schedule = TokenValidationSchedule(
         request.config.optimization.validation_interval_tokens
     )
-    step = 0
-    tokens_seen = 0
-    next_threshold_index = 0
-    next_validation_target = validation_schedule.interval_tokens
+    step = resume_checkpoint.step if resume_checkpoint is not None else 0
+    tokens_seen = resume_checkpoint.tokens_seen if resume_checkpoint is not None else 0
+    next_threshold_index = (
+        resume_checkpoint.next_threshold_index if resume_checkpoint is not None else 0
+    )
+    next_validation_target = _next_validation_target_after(
+        tokens_seen=tokens_seen,
+        interval_tokens=validation_schedule.interval_tokens,
+    )
     train_loss = math.nan
     validation: ValidationResult | None = None
     validation_step = 0
@@ -211,7 +240,7 @@ def _run_single_training(request: TrainingRequest) -> TrainingSummary:
                 with autocast_context(request.config, device):
                     logits = training_model(batch.input_ids)
                     loss = functional.cross_entropy(
-                        logits.flatten(0, -2), batch.labels.flatten()
+                        logits.float().flatten(0, -2), batch.labels.flatten()
                     )
                 micro_loss = loss.item()
                 require_finite(micro_loss, "train loss")
@@ -418,8 +447,22 @@ def _load_warm_start(path: Path | None) -> ModelOnlyWarmStart | None:
     return load_model_only_warm_start(path) if path is not None else None
 
 
+def _load_full_resume(request: TrainingRequest) -> FullResumeCheckpoint | None:
+    if request.resume_checkpoint_path is None:
+        return None
+    return load_full_resume_checkpoint(
+        request.resume_checkpoint_path,
+        expected_config=request.config,
+        config_path=request.config_path,
+    )
+
+
+def _next_validation_target_after(*, tokens_seen: int, interval_tokens: int) -> int:
+    return ((tokens_seen // interval_tokens) + 1) * interval_tokens
+
+
 def _training_model_for_optimization(
-    model: IFSParamOrbitNet, optimization: OptimizationConfig
+    model: torch.nn.Module, optimization: OptimizationConfig
 ) -> torch.nn.Module:
     if optimization.compile_model:
         return torch.compile(model)

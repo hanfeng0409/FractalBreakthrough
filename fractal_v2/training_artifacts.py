@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TypedDict
 
 from fractal_v2.fractal_lm.checkpointing import CheckpointMetadata
-from fractal_v2.fractal_lm.model_k16_l4 import ScanAlgorithm, ScanMode
+from fractal_v2.fractal_lm.model_k16_l4 import Architecture, ScanAlgorithm, ScanMode
 from fractal_v2.fractal_lm.validation import ValidationResult
 from fractal_v2.training_config import TrainingConfig
 from fractal_v2.training_warm_start import WarmStartProvenance
@@ -42,6 +42,12 @@ class ModelMetadata(TypedDict):
     scan_mode: ScanMode
     scan_heads: int
     scan_algorithm: ScanAlgorithm
+    tie_word_embeddings: bool
+    architecture: Architecture
+    state_feedback: bool
+    chunk_state_update: str
+    norm_type: str
+    ffn_type: str
 
 
 class ValidationMetadata(TypedDict):
@@ -95,6 +101,12 @@ def checkpoint_metadata(
             "scan_mode": model.scan_mode,
             "scan_heads": model.scan_heads,
             "scan_algorithm": model.scan_algorithm,
+            "tie_word_embeddings": model.tie_word_embeddings,
+            "architecture": model.architecture,
+            "state_feedback": model.state_feedback,
+            "chunk_state_update": model.chunk_state_update,
+            "norm_type": model.norm_type,
+            "ffn_type": model.ffn_type,
         },
         validation_metadata={
             "loss": validation.loss,

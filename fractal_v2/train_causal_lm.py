@@ -47,7 +47,9 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--allow-long-training", action="store_true")
-    parser.add_argument("--warm-start-model", type=Path)
+    resume_group = parser.add_mutually_exclusive_group()
+    resume_group.add_argument("--warm-start-model", type=Path)
+    resume_group.add_argument("--resume-checkpoint", type=Path)
     parser.add_argument("--local-rank", "--local_rank", dest="local_rank", type=int)
     return parser
 
@@ -64,6 +66,7 @@ def main() -> None:
             data_root=arguments.data_dir,
             allow_long_training=arguments.allow_long_training,
             warm_start_model_path=arguments.warm_start_model,
+            resume_checkpoint_path=arguments.resume_checkpoint,
         )
     )
     if os.environ.get("RANK", "0") == "0":

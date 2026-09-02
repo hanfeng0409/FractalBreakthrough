@@ -1,0 +1,74 @@
+{
+  "model": {
+    "vocab_size": 50432,
+    "context_length": 2048,
+    "d_model": 768,
+    "layers": 7,
+    "n_ops": 8,
+    "levels": 4,
+    "scan_chunk_size": 512,
+    "operator_group_size": 4,
+    "scan_mode": "block_diagonal_d_model",
+    "scan_heads": 64,
+    "scan_algorithm": "checkpointed_prefix_product",
+    "architecture": "ifs_orbit_hybrid",
+    "tie_word_embeddings": true,
+    "state_feedback": true,
+    "chunk_state_update": "single",
+    "norm_type": "rmsnorm",
+    "ffn_type": "swiglu"
+  },
+  "data": {
+    "repository": "EleutherAI/pile-deduped-pythia-preshuffled",
+    "revision": "4647773ea142ab1ff5694602fa104bbf49088408",
+    "train_index_path": "pile_prefix_6b/document.idx",
+    "train_shard_paths": [
+      "pile_prefix_6b/document-00000-of-00020.bin"
+    ],
+    "validation_index_path": "validation/validation.idx",
+    "validation_shard_paths": [
+      "validation/validation-00000.bin"
+    ]
+  },
+  "tokenizer": {
+    "repository": "EleutherAI/gpt-neox-20b",
+    "revision": "c292233c833e336628618a88a648727eb3dff0a7"
+  },
+  "optimization": {
+    "batch_size": 4,
+    "gradient_accumulation_steps": 8,
+    "max_input_tokens": 2516582400,
+    "learning_rate": 0.0006,
+    "weight_decay": 0.1,
+    "max_grad_norm": 1.0,
+    "validation_batches": 1,
+    "validation_interval_steps": 50,
+    "validation_interval_tokens": 26214400,
+    "progress_interval_steps": 1,
+    "warmup_input_tokens": 52428800,
+    "use_cosine_scheduler": true,
+    "cosine_min_learning_rate": 3e-05,
+    "use_bf16": true,
+    "compile_model": false,
+    "device": "cuda",
+    "seed": 17,
+    "regional_compile": "nested_block"
+  },
+  "checkpoints": {
+    "thresholds": [
+      200000000,
+      400000000,
+      600000000,
+      800000000,
+      1000000000,
+      1200000000,
+      1400000000,
+      1600000000,
+      1800000000,
+      2000000000,
+      2200000000,
+      2400000000
+    ],
+    "save_full_resume": true
+  }
+}

@@ -38,6 +38,7 @@ from fractal_v2.training_helpers import (
 )
 from fractal_v2.training_runtime import (
     TrainingRequest,
+    _next_validation_target_after,
     _print_status,
     _warm_start_provenance,
 )
@@ -48,10 +49,13 @@ def run_distributed_training(
 ) -> TrainingSummary:
     """Run a rank-strided DDP training slice with rank-zero artifacts."""
     setup = prepare_distributed_training(request, context)
-    step = 0
-    tokens_seen = 0
-    next_threshold_index = 0
-    next_validation_target = setup.validation_schedule.interval_tokens
+    step = setup.initial_step
+    tokens_seen = setup.initial_tokens_seen
+    next_threshold_index = setup.initial_next_threshold_index
+    next_validation_target = _next_validation_target_after(
+        tokens_seen=tokens_seen,
+        interval_tokens=setup.validation_schedule.interval_tokens,
+    )
     train_loss = math.nan
     validation: ValidationResult | None = None
     validation_step = 0
@@ -235,7 +239,7 @@ def _backward_accumulated_microsteps(
             with autocast_context(request.config, setup.device):
                 logits = setup.training_model.module(batch.input_ids)
                 loss = functional.cross_entropy(
-                    logits.flatten(0, -2), batch.labels.flatten()
+                    logits.float().flatten(0, -2), batch.labels.flatten()
                 )
             micro_loss = loss.item()
             require_finite(micro_loss, "train loss")

@@ -53,7 +53,7 @@ def validate_causal_next_tokens(
             for batch in batch_iterable:
                 logits = model(batch.input_ids)
                 total_loss += functional.cross_entropy(
-                    logits.flatten(0, -2),
+                    logits.float().flatten(0, -2),
                     batch.labels.flatten(),
                     reduction="sum",
                 ).item()

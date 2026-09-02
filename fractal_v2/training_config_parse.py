@@ -134,6 +134,21 @@ def _nonnegative_float(
     return value
 
 
+def _optional_unit_interval_float(
+    data: dict[str, JsonValue],
+    name: str,
+    path: Path,
+    section: str,
+    default: float,
+) -> float:
+    if name not in data:
+        return default
+    value = _float(_required(data, name, path), path, f"{section}.{name}")
+    if not 0.0 < value < 1.0:
+        raise TrainingConfigError(path, f"{section}.{name}", "must be in (0, 1)")
+    return value
+
+
 def _float(value: JsonValue, path: Path, field: str) -> float:
     match value:
         case bool():

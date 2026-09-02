@@ -1,0 +1,52 @@
+{
+  "model": {
+    "architecture": "transformer_pp",
+    "vocab_size": 50280,
+    "context_length": 2048,
+    "d_model": 768,
+    "layers": 12,
+    "n_ops": 8,
+    "levels": 4,
+    "tie_word_embeddings": true,
+    "norm_type": "rmsnorm",
+    "ffn_type": "swiglu"
+  },
+  "data": {
+    "repository": "EleutherAI/pile-deduped-pythia-preshuffled-retokenized-gpt2",
+    "revision": "derived-20260829",
+    "train_index_path": "train/packed/document.idx",
+    "train_shard_paths": ["train/packed/document-00000-of-00001.bin"],
+    "validation_index_path": "validation/packed/document.idx",
+    "validation_shard_paths": ["validation/packed/document-00000-of-00001.bin"]
+  },
+  "tokenizer": {
+    "repository": "gpt2",
+    "revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e"
+  },
+  "optimization": {
+    "batch_size": 8,
+    "gradient_accumulation_steps": 16,
+    "max_input_tokens": 1048576,
+    "learning_rate": 0.003,
+    "weight_decay": 0.1,
+    "adam_beta1": 0.9,
+    "adam_beta2": 0.95,
+    "max_grad_norm": 1,
+    "validation_batches": 1,
+    "validation_interval_steps": 1,
+    "validation_interval_tokens": 524288,
+    "progress_interval_steps": 1,
+    "warmup_input_tokens": 524288,
+    "use_cosine_scheduler": true,
+    "cosine_min_learning_rate": 0.00001,
+    "use_bf16": true,
+    "compile_model": false,
+    "regional_compile": "nested_block",
+    "device": "cuda",
+    "seed": 17
+  },
+  "checkpoints": {
+    "thresholds": [1048576],
+    "save_full_resume": true
+  }
+}

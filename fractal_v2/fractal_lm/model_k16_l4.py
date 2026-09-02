@@ -14,7 +14,11 @@ from fractal_v2.fractal_lm.model_k16_l4_types import (
     DEFAULT_CONFIG,
     DEFAULT_LEVELS,
     DEFAULT_N_OPS,
+    Architecture,
+    ChunkStateUpdate,
+    FFNType,
     ModelK16L4Config,
+    NormType,
     ScanAlgorithm,
     ScanMode,
     parameter_count,
@@ -32,7 +36,11 @@ __all__ = (
     "IFSParamOrbitBlock",
     "IFSParamOrbitMixer",
     "IFSParamOrbitNet",
+    "Architecture",
+    "ChunkStateUpdate",
+    "FFNType",
     "ModelK16L4Config",
+    "NormType",
     "ScanAlgorithm",
     "ScanMode",
     "parameter_count",
@@ -238,6 +246,9 @@ class IFSParamOrbitNet(nn.Module):
         self.config = config
         self.use_nested_compile_regions = False
         self.emb = nn.Embedding(config.vocab_size, config.d_model)
+        if config.tie_word_embeddings:
+            with torch.no_grad():
+                self.emb.weight.mul_(0.1)
         self.blocks = nn.ModuleList(
             IFSParamOrbitBlock(
                 config.d_model,
@@ -253,6 +264,8 @@ class IFSParamOrbitNet(nn.Module):
         )
         self.lnf = nn.LayerNorm(config.d_model)
         self.head = nn.Linear(config.d_model, config.vocab_size)
+        if config.tie_word_embeddings:
+            self.head.weight = self.emb.weight
 
     def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
         x = self.emb(token_ids)
@@ -264,4 +277,7 @@ class IFSParamOrbitNet(nn.Module):
             else:
                 x = block(x)
             memory_trace(f"model.block.{block_index}.after", x.device)
-        return self.head(self.lnf(x))
+        logits = self.head(self.lnf(x))
+        if self.config.tie_word_embeddings:
+            logits = logits * (self.config.d_model ** -0.5)
+        return logits

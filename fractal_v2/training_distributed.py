@@ -93,7 +93,14 @@ class DistributedTrainingContext:
             _require_initialized_group_matches(rank, world_size)
             owns_process_group = False
         else:
-            distributed.init_process_group(backend=backend, init_method="env://")
+            if backend == "nccl":
+                distributed.init_process_group(
+                    backend=backend,
+                    init_method="env://",
+                    device_id=torch.device("cuda", local_rank),
+                )
+            else:
+                distributed.init_process_group(backend=backend, init_method="env://")
             owns_process_group = True
         return cls(
             local_rank=local_rank,
